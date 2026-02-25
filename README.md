@@ -309,6 +309,5 @@ Body: { "command": "df", "params": ["-h; cat /etc/passwd"] }
 
 ## 👤 Autora
 
-
-**Alejandra Rodríguez Cruz**  y ** Flor MAyon Cisneros**
-[GitHub](https://github.com/AleRodriguezCruz/api-comandos-linux)
+**Alejandra Rodríguez Cruz**  y ** Flor Mayon Cisneros**
+[github.com/AleRodriguezCruz/api-comandos-linux](https://github.com/AleRodriguezCruz/api-comandos-linux)
