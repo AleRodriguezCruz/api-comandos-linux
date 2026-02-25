@@ -4,7 +4,6 @@
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-green?logo=node.js)](https://nodejs.org)
 [![Express](https://img.shields.io/badge/Express-4.18-black?logo=express)](https://expressjs.com)
-[![License](https://img.shields.io/badge/Licencia-MIT-blue)](LICENSE)
 [![GitHub](https://img.shields.io/badge/GitHub-AleRodriguezCruz-181717?logo=github)](https://github.com/AleRodriguezCruz/api-comandos-linux)
 
 ---
@@ -14,7 +13,8 @@
 - [¿Qué hace esta API?](#-qué-hace-esta-api)
 - [Arquitectura de Seguridad](#-arquitectura-de-seguridad)
 - [Estructura del Proyecto](#-estructura-del-proyecto)
-- [Instalación](#-instalación)
+- [Instalación Local](#-instalación-local)
+- [Despliegue en Servidor Linux](#-despliegue-en-servidor-linux)
 - [Endpoints](#-endpoints)
 - [Comandos Disponibles](#-comandos-disponibles)
 - [Ejemplos en Postman](#-ejemplos-en-postman)
@@ -27,7 +27,7 @@
 Permite ejecutar comandos Linux predefinidos en un servidor de forma **segura y controlada**, devolviendo los resultados en formato JSON. Solo usuarios Linux reales del sistema pueden autenticarse y ejecutar comandos.
 
 ```
-Usuario → Basic Auth → Whitelist de comandos → execFile (sin shell) → Respuesta JSON
+Usuario → Basic Auth → Whitelist de comandos → spawn() sin shell → Respuesta JSON
 ```
 
 ---
@@ -41,7 +41,6 @@ Usuario → Basic Auth → Whitelist de comandos → execFile (sin shell) → Re
                        │
            ┌───────────▼───────────┐
            │   Basic Auth          │  ← Verifica usuario Linux real
-           │   (usuario del SO)    │
            └───────────┬───────────┘
                        │
            ┌───────────▼───────────┐
@@ -71,28 +70,21 @@ Usuario → Basic Auth → Whitelist de comandos → execFile (sin shell) → Re
 api-comandos-linux/
 ├── app.js                    # Punto de entrada principal
 ├── autenticacion.js          # Middleware Basic Auth con usuarios Linux
-├── validacion.js             # Middleware validación de comandos y parámetros
+├── validacion.js             # Middleware validación de comandos
 ├── config/
 │   └── comandos.js           # Whitelist de comandos autorizados
 ├── controlador/
 │   └── sistema.js            # Lógica de ejecución segura con spawn()
 ├── rutas/
 │   └── sistema.js            # Definición de rutas Express
-├── .env.example              # Plantilla de variables de entorno
+├── .env.example
 ├── .gitignore
 └── README.md
 ```
 
 ---
 
-## 🚀 Instalación
-
-### Requisitos
-- Node.js 18+
-- Linux (Ubuntu/Debian)
-- Usuario Linux con privilegios limitados
-
-### Pasos
+## 🚀 Instalación Local
 
 ```bash
 # 1. Clonar el repositorio
@@ -109,7 +101,90 @@ cp .env.example .env
 node app.js
 ```
 
-La API estará disponible en `http://localhost:3000`
+---
+
+## 🖥️ Despliegue en Servidor Linux
+
+Pasos para correr la API en el servidor real con IP `192.168.0.115`.
+
+### Paso 1 — Conectarse al servidor por SSH
+
+Desde tu laptop en PowerShell:
+
+```bash
+ssh pako@192.168.0.115
+```
+
+---
+
+### Paso 2 — Verificar Node.js
+
+```bash
+node --version
+npm --version
+```
+
+Si no está instalado:
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_18.x | sudo bash -
+sudo apt install -y nodejs
+```
+
+---
+
+### Paso 3 — Clonar el repositorio
+
+```bash
+git clone https://github.com/AleRodriguezCruz/api-comandos-linux.git
+cd api-comandos-linux
+```
+
+---
+
+### Paso 4 — Instalar dependencias
+
+```bash
+npm install
+```
+
+---
+
+### Paso 5 — Configurar entorno
+
+```bash
+cp .env.example .env
+```
+
+---
+
+### Paso 6 — Iniciar la API
+
+```bash
+node app.js
+```
+
+Verás:
+```
+✅ API corriendo en http://localhost:3000
+```
+
+---
+
+### Paso 7 — Probar desde otra computadora
+
+Desde cualquier laptop en la misma red, abre Postman y apunta a:
+
+```
+GET  http://192.168.0.115:3000/system/commands
+POST http://192.168.0.115:3000/system/execute
+```
+
+Usa **Basic Auth** con un usuario real del servidor:
+```
+Username: <usuario-linux-del-servidor>
+Password: <contraseña-del-usuario>
+```
 
 ---
 
@@ -136,7 +211,7 @@ Lista todos los comandos disponibles. No requiere autenticación.
 ---
 
 ### `POST /system/execute` 🔒
-Ejecuta un comando autorizado en el servidor.
+Ejecuta un comando autorizado. Requiere autenticación.
 
 **Headers:**
 ```
@@ -190,25 +265,30 @@ Content-Type:  application/json
 GET http://192.168.0.115:3000/system/commands
 ```
 
-### 2️⃣ Ejecutar comando con autenticación
+### 2️⃣ Ejecutar comando exitoso
 ```
 POST http://192.168.0.115:3000/system/execute
-Authorization: Basic Auth → usuario: pako
+Authorization: Basic Auth → <usuario-linux> / <contraseña>
 Body: { "command": "uptime", "params": [] }
 ```
 
-### 3️⃣ Sin autenticación (error esperado)
+### 3️⃣ Sin autenticación → 401 Unauthorized
 ```
 POST http://192.168.0.115:3000/system/execute
 Sin header Authorization
-→ 401 Unauthorized
+Body: { "command": "uptime", "params": [] }
 ```
 
-### 4️⃣ Comando no permitido (error esperado)
+### 4️⃣ Comando no permitido → 403 Forbidden
 ```
 POST http://192.168.0.115:3000/system/execute
 Body: { "command": "rm", "params": [] }
-→ 403 Forbidden
+```
+
+### 5️⃣ Parámetro con inyección → 400 Bad Request
+```
+POST http://192.168.0.115:3000/system/execute
+Body: { "command": "df", "params": ["-h; cat /etc/passwd"] }
 ```
 
 ---
@@ -219,15 +299,16 @@ Body: { "command": "rm", "params": [] }
 |---------|----------------------|
 | **Command Injection** | `spawn()` con `shell: false` — nunca se invoca un shell |
 | **Comandos arbitrarios** | Whitelist estricta en `config/comandos.js` |
-| **Parámetros maliciosos** | Validación con regex y lista de valores permitidos |
-| **Acceso no autorizado** | HTTP Basic Auth verificado contra usuarios reales de Linux |
-| **Caracteres peligrosos** | Regex que detecta `;`, `|`, `&`, `$`, `` ` ``, `>`, `<` |
+| **Parámetros maliciosos** | Lista de valores permitidos por comando |
+| **Acceso no autorizado** | Basic Auth verificado contra usuarios reales de Linux |
+| **Caracteres peligrosos** | Regex detecta `;` `\|` `&` `$` `>` `<` |
 | **Procesos colgados** | Timeout de 5 segundos con `SIGTERM` automático |
-| **Privilegios excesivos** | El proceso corre bajo usuario Linux con permisos limitados |
+| **Privilegios excesivos** | Corre bajo usuario Linux con permisos limitados |
 
 ---
 
 ## 👤 Autora
+
 
 **Alejandra Rodríguez Cruz**  y ** Flor MAyon Cisneros**
 [GitHub](https://github.com/AleRodriguezCruz/api-comandos-linux)
