@@ -1,50 +1,102 @@
-# 🔐 API Segura para Ejecución Controlada de Comandos Linux
+# 🔒 API Segura — Ejecución Controlada de Comandos Linux
 
-API REST desarrollada en Node.js que permite ejecutar comandos Linux predefinidos de forma segura, implementando múltiples capas de seguridad para prevenir Command Injection, acceso no autorizado y ejecución de código arbitrario.
+> API REST que permite ejecutar comandos Linux **autorizados** en un servidor, con autenticación de usuarios reales del sistema operativo y múltiples capas de seguridad.
+
+[![Node.js](https://img.shields.io/badge/Node.js-18%2B-green?logo=node.js)](https://nodejs.org)
+[![Express](https://img.shields.io/badge/Express-4.18-black?logo=express)](https://expressjs.com)
+[![License](https://img.shields.io/badge/Licencia-MIT-blue)](LICENSE)
+[![GitHub](https://img.shields.io/badge/GitHub-AleRodriguezCruz-181717?logo=github)](https://github.com/AleRodriguezCruz/api-comandos-linux)
 
 ---
 
 ## 📋 Tabla de Contenidos
 
-- [Características de Seguridad](#-características-de-seguridad)
-- [Requisitos](#-requisitos)
-- [Instalación](#-instalación)
+- [¿Qué hace esta API?](#-qué-hace-esta-api)
+- [Arquitectura de Seguridad](#-arquitectura-de-seguridad)
 - [Estructura del Proyecto](#-estructura-del-proyecto)
-- [Uso de la API](#-uso-de-la-api)
+- [Instalación](#-instalación)
+- [Endpoints](#-endpoints)
 - [Comandos Disponibles](#-comandos-disponibles)
-- [Ejemplos](#-ejemplos)
-- [Agregar Nuevos Comandos](#-agregar-nuevos-comandos)
+- [Ejemplos en Postman](#-ejemplos-en-postman)
+- [Medidas de Seguridad](#-medidas-de-seguridad)
 
 ---
 
-## 🛡️ Características de Seguridad
+## ¿Qué hace esta API?
 
-| Medida | Descripción |
-|--------|-------------|
-| **Lista blanca de comandos** | Solo se pueden ejecutar comandos previamente autorizados en `config/comandos.js` |
-| **Validación de parámetros** | Cada comando define exactamente qué flags acepta |
-| **`spawn` en lugar de `exec`** | No se usa un shell intermedio, eliminando el riesgo de inyección |
-| **Detección de caracteres peligrosos** | Se rechazan parámetros con `;`, `|`, `&`, `$`, etc. |
-| **Autenticación Linux** | Se valida con las credenciales reales del usuario del sistema operativo |
-| **Principio de menor privilegio** | El servidor opera con un usuario Linux con permisos limitados |
-| **Timeout de ejecución** | Los procesos se cancelan si superan 5 segundos |
+Permite ejecutar comandos Linux predefinidos en un servidor de forma **segura y controlada**, devolviendo los resultados en formato JSON. Solo usuarios Linux reales del sistema pueden autenticarse y ejecutar comandos.
+
+```
+Usuario → Basic Auth → Whitelist de comandos → execFile (sin shell) → Respuesta JSON
+```
 
 ---
 
-## ⚙️ Requisitos
+## 🏗️ Arquitectura de Seguridad
 
-- Node.js v18 o superior
-- Sistema operativo Linux
-- Usuario Linux con permisos limitados (ya existente en el servidor)
-- npm
+```
+┌─────────────────────────────────────────────┐
+│                  REQUEST                    │
+└──────────────────────┬──────────────────────┘
+                       │
+           ┌───────────▼───────────┐
+           │   Basic Auth          │  ← Verifica usuario Linux real
+           │   (usuario del SO)    │
+           └───────────┬───────────┘
+                       │
+           ┌───────────▼───────────┐
+           │   Whitelist           │  ← Solo comandos autorizados
+           │   de Comandos         │
+           └───────────┬───────────┘
+                       │
+           ┌───────────▼───────────┐
+           │   Validación de       │  ← Regex por parámetro
+           │   Parámetros          │
+           └───────────┬───────────┘
+                       │
+           ┌───────────▼───────────┐
+           │   spawn() sin shell   │  ← Elimina Command Injection
+           └───────────┬───────────┘
+                       │
+           ┌───────────▼───────────┐
+           │   Respuesta JSON      │
+           └───────────────────────┘
+```
+
+---
+
+## 📁 Estructura del Proyecto
+
+```
+api-comandos-linux/
+├── app.js                    # Punto de entrada principal
+├── autenticacion.js          # Middleware Basic Auth con usuarios Linux
+├── validacion.js             # Middleware validación de comandos y parámetros
+├── config/
+│   └── comandos.js           # Whitelist de comandos autorizados
+├── controlador/
+│   └── sistema.js            # Lógica de ejecución segura con spawn()
+├── rutas/
+│   └── sistema.js            # Definición de rutas Express
+├── .env.example              # Plantilla de variables de entorno
+├── .gitignore
+└── README.md
+```
 
 ---
 
 ## 🚀 Instalación
 
+### Requisitos
+- Node.js 18+
+- Linux (Ubuntu/Debian)
+- Usuario Linux con privilegios limitados
+
+### Pasos
+
 ```bash
 # 1. Clonar el repositorio
-git clone https://github.com/tu-usuario/api-comandos-linux.git
+git clone https://github.com/AleRodriguezCruz/api-comandos-linux.git
 cd api-comandos-linux
 
 # 2. Instalar dependencias
@@ -54,59 +106,42 @@ npm install
 cp .env.example .env
 
 # 4. Iniciar la API
-npm start
+node app.js
 ```
 
-> Para desarrollo con recarga automática:
-> ```bash
-> npm run dev
-> ```
+La API estará disponible en `http://localhost:3000`
 
 ---
 
-## 📁 Estructura del Proyecto
+## 📡 Endpoints
 
-```
-api-comandos-linux/
-├── app.js                        # Punto de entrada principal
-├── package.json
-├── .env.example                  # Variables de entorno de ejemplo
-├── .gitignore
-├── config/
-│   └── comandos.js               # Lista blanca de comandos autorizados
-├── middlewares/
-│   ├── autenticacion.js          # Validación de usuario Linux
-│   └── validacion.js             # Validación del comando y parámetros
-├── controladores/
-│   └── sistema.js                # Lógica de ejecución segura
-└── rutas/
-    └── sistema.js                # Definición de endpoints
+### `GET /system/commands`
+Lista todos los comandos disponibles. No requiere autenticación.
+
+**Respuesta:**
+```json
+{
+  "exito": true,
+  "total": 7,
+  "comandos": [
+    {
+      "comando": "uptime",
+      "descripcion": "Tiempo que lleva el servidor en funcionamiento",
+      "parametrosPermitidos": []
+    }
+  ]
+}
 ```
 
 ---
 
-## 📡 Uso de la API
+### `POST /system/execute` 🔒
+Ejecuta un comando autorizado en el servidor.
 
-### Autenticación
-
-La API usa **HTTP Basic Authentication** con las credenciales de un usuario Linux existente en el servidor.
-
+**Headers:**
 ```
 Authorization: Basic base64(usuario:contraseña)
-```
-
-### Endpoints
-
-#### `GET /system/comandos`
-Devuelve la lista de comandos disponibles. No requiere autenticación.
-
-#### `POST /system/execute`
-Ejecuta un comando autorizado del sistema.
-
-**Headers requeridos:**
-```
-Authorization: Basic <credenciales_en_base64>
-Content-Type: application/json
+Content-Type:  application/json
 ```
 
 **Body:**
@@ -123,101 +158,76 @@ Content-Type: application/json
   "exito": true,
   "comando": "uptime",
   "parametros": [],
-  "usuario": "operador",
+  "usuario": "pako",
   "codigoSalida": 0,
-  "salida": " 10:45:32 up 3 days,  2:13,  1 user,  load average: 0.15, 0.10, 0.09",
+  "salida": " 10:34:01 up 5 days, 2:15, 1 user, load average: 0.12",
   "error": null,
   "tiempoEjecucionMs": 42,
-  "fecha": "2026-02-25T10:45:32.000Z"
+  "fecha": "2026-02-25T10:34:01.000Z"
 }
 ```
 
 ---
 
-## 📋 Comandos Disponibles
+## ✅ Comandos Disponibles
 
-| Comando | Descripción | Parámetros permitidos |
-|---------|-------------|----------------------|
-| `uptime` | Tiempo en funcionamiento del servidor | ninguno |
-| `free` | Uso de memoria RAM y swap | `-h`, `-m`, `-g` |
-| `df` | Uso del espacio en disco | `-h`, `-T` |
-| `ps` | Procesos activos | `aux`, `-ef` |
-| `who` | Usuarios conectados | ninguno |
-| `date` | Fecha y hora actual | ninguno |
-| `uname` | Información del sistema operativo | `-a`, `-r`, `-m` |
+| Comando | Parámetros permitidos | Descripción |
+|---------|----------------------|-------------|
+| `uptime` | ninguno | Tiempo de actividad del servidor |
+| `free` | `-h` `-m` `-g` | Uso de memoria RAM y swap |
+| `df` | `-h` `-T` | Espacio en disco |
+| `ps` | `aux` `-ef` | Procesos activos |
+| `who` | ninguno | Usuarios conectados |
+| `date` | ninguno | Fecha y hora del servidor |
+| `uname` | `-a` `-r` `-m` | Información del sistema operativo |
 
 ---
 
-## 💡 Ejemplos
+## 🧪 Ejemplos en Postman
 
-### Ver uptime del servidor
-
-```bash
-curl -X POST http://localhost:3000/system/execute \
-  -H "Authorization: Basic $(echo -n 'usuario:contraseña' | base64)" \
-  -H "Content-Type: application/json" \
-  -d '{"command": "uptime", "params": []}'
+### 1️⃣ Ver comandos disponibles
+```
+GET http://192.168.0.115:3000/system/commands
 ```
 
-### Ver uso de memoria en formato legible
-
-```bash
-curl -X POST http://localhost:3000/system/execute \
-  -H "Authorization: Basic $(echo -n 'usuario:contraseña' | base64)" \
-  -H "Content-Type: application/json" \
-  -d '{"command": "free", "params": ["-h"]}'
+### 2️⃣ Ejecutar comando con autenticación
+```
+POST http://192.168.0.115:3000/system/execute
+Authorization: Basic Auth → usuario: pako
+Body: { "command": "uptime", "params": [] }
 ```
 
-### Listar comandos disponibles
-
-```bash
-curl http://localhost:3000/system/comandos
+### 3️⃣ Sin autenticación (error esperado)
+```
+POST http://192.168.0.115:3000/system/execute
+Sin header Authorization
+→ 401 Unauthorized
 ```
 
-### Ejemplo con rm (rechazado por seguridad)
-
-```bash
-curl -X POST http://localhost:3000/system/execute \
-  -H "Authorization: Basic $(echo -n 'usuario:contraseña' | base64)" \
-  -H "Content-Type: application/json" \
-  -d '{"command": "rm", "params": ["-rf", "/"]}'
-
-# Respuesta:
-# {
-#   "exito": false,
-#   "mensaje": "El comando \"rm\" no está permitido.",
-#   "comandosDisponibles": ["uptime", "free", "df", "ps", "who", "date", "uname"]
-# }
+### 4️⃣ Comando no permitido (error esperado)
+```
+POST http://192.168.0.115:3000/system/execute
+Body: { "command": "rm", "params": [] }
+→ 403 Forbidden
 ```
 
 ---
 
-## ➕ Agregar Nuevos Comandos
+## 🛡️ Medidas de Seguridad
 
-Edita el archivo `config/comandos.js` y agrega una nueva entrada:
-
-```js
-hostname: {
-  binario: 'hostname',
-  descripcion: 'Nombre del servidor',
-  parametrosPermitidos: ['-f', '-i'],
-},
-```
-
-> ⚠️ **Importante:** Solo agrega comandos que sean completamente seguros de exponer. Nunca agregues comandos que modifiquen archivos, instalen software o cambien configuraciones del sistema.
+| Amenaza | Solución implementada |
+|---------|----------------------|
+| **Command Injection** | `spawn()` con `shell: false` — nunca se invoca un shell |
+| **Comandos arbitrarios** | Whitelist estricta en `config/comandos.js` |
+| **Parámetros maliciosos** | Validación con regex y lista de valores permitidos |
+| **Acceso no autorizado** | HTTP Basic Auth verificado contra usuarios reales de Linux |
+| **Caracteres peligrosos** | Regex que detecta `;`, `|`, `&`, `$`, `` ` ``, `>`, `<` |
+| **Procesos colgados** | Timeout de 5 segundos con `SIGTERM` automático |
+| **Privilegios excesivos** | El proceso corre bajo usuario Linux con permisos limitados |
 
 ---
 
-## 🔒 Consideraciones de Seguridad en Producción
+## 👤 Autora
 
-- Ejecutar el servidor con un usuario Linux de bajos privilegios (sin `sudo`)
-- Usar HTTPS con un certificado SSL válido
-- Considerar agregar rate limiting para evitar ataques de fuerza bruta
-- Revisar periódicamente los logs para detectar intentos de acceso no autorizado
-- Mantener Node.js y las dependencias actualizadas
-
----
-
-## 📄 Licencia
-
-MIT
+**Alejandra Rodríguez Cruz**  y ** Flor MAyon Cisneros**
+[GitHub](https://github.com/AleRodriguezCruz/api-comandos-linux)
